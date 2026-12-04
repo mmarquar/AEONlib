@@ -11,7 +11,21 @@ from aeonlib.conf import Settings
 from aeonlib.conf import settings as default_settings
 from aeonlib.exceptions import AuthenticationError, ServiceNetworkError
 
-TERMINAL_STATES = frozenset({"VALIDATED", "OBSERVED", "FAILED", "CANCELLED", "EXPIRED"})
+TERMINAL_STATES = frozenset(
+    {
+        # reported by the agent
+        "VALIDATED",
+        "REJECTED",
+        "FAILED",
+        # final Scheduling Block states
+        "COMPLETED",
+        "ERRORED",
+        "RETIRED",
+        # set by the relay
+        "CANCELLED",
+        "EXPIRED",
+    }
+)
 
 
 class AtnfNetworkError(ServiceNetworkError):
@@ -21,7 +35,8 @@ class AtnfNetworkError(ServiceNetworkError):
 class ObservationStatus(BaseModel):
     state: str
     """PENDING until the observatory picks the request up, then one of
-    TERMINAL_STATES or an intermediate state such as SUBMITTED."""
+    TERMINAL_STATES or an intermediate Scheduling Block state such as
+    SCHEDULED or OBSERVED."""
     message: str | None = None
     parset: str | None = None
     """The parset built for a dry run."""
@@ -53,8 +68,7 @@ class AtnfFacility(ABC):
         settings: Settings = default_settings,
         transport: httpx.BaseTransport | None = None,
     ):
-        self.token = self.api_key(settings)
-        headers = {"Authorization": f"Bearer {self.token}"}
+        headers = {"Authorization": f"Bearer {self.api_key(settings)}"}
         self.client: httpx.Client = httpx.Client(
             base_url=self.api_root(settings), headers=headers, transport=transport
         )
@@ -71,13 +85,14 @@ class AtnfFacility(ABC):
     def submit_observation(
         self,
         observation: TargetRequest,
+        observation_token: str,
         request_id: str | None = None,
         dry_run: bool = False,
         expires: datetime | None = None,
     ) -> str:
-        """Queue a request and return its id. The observing token is sent with
-        the request so the observatory can check it against your allocation.
-        Submitting again with the same id does not queue it twice. A dry run
+        """Queue a request and return its id. `observation_token` is the token
+        ATNF issued for this observation; the observatory checks the request
+        against it. Submitting again with the same id does not queue it twice. A dry run
         builds the parset without submitting it. A request is not acted on after
         `expires`.
         """
@@ -88,7 +103,7 @@ class AtnfFacility(ABC):
         payload: dict[str, Any] = {
             "mode": observation.mode,
             "dry_run": dry_run,
-            "token": self.token,
+            "token": observation_token,
             "request": observation.model_dump(mode="json", exclude_none=True),
         }
         if expires is not None:

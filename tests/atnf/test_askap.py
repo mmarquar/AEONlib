@@ -63,7 +63,7 @@ def test_submit_queues_a_standard_request(target):
         transport=httpx.MockTransport(handler),
     )
     request_id = facility.submit_observation(
-        AskapStandard(program="AS999", target=target, duration=60), dry_run=True
+        AskapStandard(program="AS999", target=target, duration=60), "obs", dry_run=True
     )
 
     assert sent[0].url == f"{API_ROOT}/requests/{request_id}"

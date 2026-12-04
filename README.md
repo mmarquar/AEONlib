@@ -343,10 +343,13 @@ murriyang_api_root: str = ""
 murriyang_token: str = ""
 ```
 
-`murriyang_token` is your ATNF observing token. ATNF issues it for your project;
-it identifies you and your allocation, including the windows you may observe in.
-It is sent with every request and checked at the observatory, so a request
-outside your allocation fails there.
+`murriyang_token` is the token ATNF issues to your client application, such as
+an observing portal. The relay checks it on every call.
+
+Each observation also needs its own observation token, which ATNF issues with
+the scheduled time range and your observer account. Pass it to
+`submit_observation`; it is checked at the observatory, so a request it does not
+cover fails there.
 
 ### Usage
 
@@ -365,14 +368,14 @@ track = CryopafTrack(
 )
 facility = MurriyangFacility()
 facility.validate_observation(track)  # local check only, no network call
-request_id = facility.submit_observation(track)  # queued; returns at once
+request_id = facility.submit_observation(track, observation_token)  # returns at once
 status = facility.get_observation_status(request_id)  # status.state, status.sb_id
 facility.cancel_observation(request_id)  # works until the observatory picks it up
 ```
 
-For a dry run, `submit_observation(track, dry_run=True)` makes the observatory
-build the parset without submitting it; read it from `status.parset` once
-`status.terminal` is true. Pass a timezone-aware `expires=` to stop a request
+For a dry run, `submit_observation(track, observation_token, dry_run=True)`
+makes the observatory build the parset without submitting it; read it from
+`status.parset` once `status.terminal` is true. Pass a timezone-aware `expires=` to stop a request
 being acted on if it waits too long, which matters for a target of opportunity.
 To retry a submission that failed part way, pass the same `request_id=` again;
 the request is not queued twice.
@@ -406,7 +409,8 @@ askap_api_root: str = ""
 askap_token: str = ""
 ```
 
-`askap_token` is your ATNF observing token for ASKAP, as for Murriyang.
+`askap_token` is your client application's token for ASKAP, and each observation
+needs an observation token, as for Murriyang.
 
 ### Usage
 
@@ -424,5 +428,7 @@ request = AskapStandard(
     duration=21600,
 )
 facility = AskapFacility()
-request_id = facility.submit_observation(request, dry_run=True)  # nothing is submitted
+request_id = facility.submit_observation(
+    request, observation_token, dry_run=True
+)  # nothing is submitted
 ```
