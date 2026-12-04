@@ -133,5 +133,7 @@ class AtnfFacility(ABC):
         if response.is_success or response.status_code in allow:
             return response
         if response.status_code in (401, 403):
-            raise AuthenticationError(f"ATNF relay: {response.content}")
-        raise AtnfNetworkError(f"ATNF relay returned {response.status_code} for {path}")
+            raise AuthenticationError(f"ATNF relay: {response.text}")
+        raise AtnfNetworkError(
+            f"ATNF relay returned {response.status_code} for {path}: {response.text}"
+        )

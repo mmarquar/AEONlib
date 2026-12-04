@@ -135,8 +135,9 @@ def test_rejected_token(code, track):
 
 @pytest.mark.parametrize("code", [404, 409, 500])
 def test_relay_error(code, track):
-    with pytest.raises(AtnfNetworkError, match=str(code)):
-        facility(lambda request: httpx.Response(code)).submit_observation(track, "obs")
+    response = httpx.Response(code, json={"message": "id used"})
+    with pytest.raises(AtnfNetworkError, match=f"{code}.*id used"):
+        facility(lambda request: response).submit_observation(track, "obs")
 
 
 def test_unreachable_relay(track):

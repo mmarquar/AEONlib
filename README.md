@@ -343,6 +343,7 @@ murriyang_api_root: str = ""
 murriyang_token: str = ""
 ```
 
+`murriyang_api_root` is the relay's URL for Murriyang, ending in `/murriyang`.
 `murriyang_token` is the token ATNF issues to your client application, such as
 an observing portal. The relay checks it on every call.
 
@@ -409,6 +410,7 @@ askap_api_root: str = ""
 askap_token: str = ""
 ```
 
+`askap_api_root` is the relay's URL for ASKAP, ending in `/askap`.
 `askap_token` is your client application's token for ASKAP, and each observation
 needs an observation token, as for Murriyang.
 
