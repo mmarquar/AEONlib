@@ -56,20 +56,28 @@ def test_submit_uses_the_given_id_and_options(track):
 
     expires = datetime(2026, 11, 1, tzinfo=UTC)
     request_id = facility(handler).submit_observation(
-        track, "obs", request_id="r1", dry_run=True, expires=expires
+        track,
+        "obs",
+        request_id="r1",
+        dry_run=True,
+        expires=expires,
+        draft=True,
+        start=expires,
     )
 
     assert request_id == "r1"
     assert sent[0].url.path == "/api/requests/r1"
     body = json.loads(sent[0].content)
     assert body["dry_run"] is True
-    assert body["expires"] == "2026-11-01T00:00:00+00:00"
+    assert body["draft"] is True
+    assert body["expires"] == body["start"] == "2026-11-01T00:00:00+00:00"
 
 
-def test_naive_expiry_is_rejected(track):
-    with pytest.raises(ValueError, match="timezone"):
+@pytest.mark.parametrize("name", ["expires", "start"])
+def test_naive_time_is_rejected(track, name):
+    with pytest.raises(ValueError, match=f"{name} must be timezone"):
         facility(lambda request: httpx.Response(201)).submit_observation(
-            track, "obs", expires=datetime.fromisoformat("2026-11-01")
+            track, "obs", **{name: datetime.fromisoformat("2026-11-01")}
         )
 
 

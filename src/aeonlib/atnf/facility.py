@@ -36,7 +36,7 @@ class ObservationStatus(BaseModel):
     state: str
     """PENDING until the observatory picks the request up, then one of
     TERMINAL_STATES or an intermediate Scheduling Block state such as
-    SCHEDULED or OBSERVED."""
+    DRAFT, SCHEDULED or OBSERVED."""
     message: str | None = None
     parset: str | None = None
     """The parset built for a dry run."""
@@ -89,25 +89,36 @@ class AtnfFacility(ABC):
         request_id: str | None = None,
         dry_run: bool = False,
         expires: datetime | None = None,
+        draft: bool = False,
+        start: datetime | None = None,
     ) -> str:
         """Queue a request and return its id. `observation_token` is the token
         ATNF issued for this observation; the observatory checks the request
         against it. Submitting again with the same id does not queue it twice. A dry run
         builds the parset without submitting it. A request is not acted on after
         `expires`.
+
+        A draft becomes a Scheduling Block that waits in DRAFT. Submit again with
+        the same id to change it, with `draft=False` to schedule it, or cancel it
+        to remove it. Its mode cannot change. Anything not a draft is scheduled
+        for `start`, or now.
         """
         observation.to_sb_params()
-        if expires is not None and expires.tzinfo is None:
-            raise ValueError("expires must be timezone aware")
+        for name, time in (("expires", expires), ("start", start)):
+            if time is not None and time.tzinfo is None:
+                raise ValueError(f"{name} must be timezone aware")
         request_id = request_id or str(uuid.uuid4())
         payload: dict[str, Any] = {
             "mode": observation.mode,
             "dry_run": dry_run,
+            "draft": draft,
             "token": observation_token,
             "request": observation.model_dump(mode="json", exclude_none=True),
         }
         if expires is not None:
             payload["expires"] = expires.isoformat()
+        if start is not None:
+            payload["start"] = start.isoformat()
         self._send("PUT", f"requests/{request_id}", json=payload)
         return request_id
 
@@ -119,7 +130,8 @@ class AtnfFacility(ABC):
             raise AtnfNetworkError(f"Unusable status for {request_id}") from e
 
     def cancel_observation(self, request_id: str) -> bool:
-        """Cancel a request. Returns False if the observatory already has it."""
+        """Cancel a request, or remove a draft. Returns False if the observatory
+        already has it and it is not a draft."""
         response = self._send("DELETE", f"requests/{request_id}", allow=(409,))
         return response.status_code != 409
 

@@ -387,6 +387,24 @@ while not status.terminal:  # a real client would sleep between polls
     status = facility.get_observation_status(request_id)
 ```
 
+A request is scheduled as soon as the observatory picks it up, or for a
+timezone-aware `start=`. To prepare an observation first, submit it with
+`draft=True`. The observatory creates the Scheduling Block and leaves it in
+`DRAFT`, where ATNF's scheduler may also take it over. Until it leaves `DRAFT`
+you can submit again with the same `request_id=` to change it, with
+`draft=False` to schedule it, or call `cancel_observation` to delete it. The
+mode cannot change; delete the draft and submit a new one instead. A draft is
+not terminal, so do not wait for `status.terminal` on one. A draft still in
+`DRAFT` after `expires` is deleted.
+
+```python
+request_id = facility.submit_observation(track, observation_token, draft=True)
+# status.state == "DRAFT" once the observatory has created it
+track.duration = 600
+facility.submit_observation(track, observation_token, request_id=request_id, draft=True)
+facility.submit_observation(track, observation_token, request_id=request_id)  # schedule
+```
+
 ### Generated models
 
 `src/aeonlib/atnf/_generated.py` (shared by Murriyang and ASKAP) is generated from
@@ -397,9 +415,9 @@ ATNF's Scheduling Block parameter definitions, so do not edit it.
 ## ASKAP
 
 Like Murriyang, requests are queued on a relay for the observatory to pick up
-(see above for `get_observation_status`, `cancel_observation`, `dry_run` and
-`expires`). `AskapStandard` observes one sidereal (ICRS) target, for
-example a target of opportunity.
+(see above for `get_observation_status`, `cancel_observation`, `dry_run`,
+`draft`, `start` and `expires`). `AskapStandard` observes one sidereal (ICRS)
+target, for example a target of opportunity.
 
 ### Configuration values
 
