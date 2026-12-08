@@ -124,6 +124,10 @@ LCO instruments definition file:
 curl https://observe.lco.global/api/instruments/ | codegen/lco/generator.py {facility} > src/aeonlib/ocs/lco/instruments.py
 ```
 
+The [ATNF models](src/aeonlib/atnf/_generated.py) are generated from ATNF's
+Scheduling Block parameter definitions with `just update-atnf`, which needs the
+ATNF-provided `atnf-aeonlib-bridge` package.
+
 # Supported Facilities
 
 This list is a work in progress.
@@ -324,131 +328,29 @@ cfht_access_token: str = ""
 
 [Kealahou Phase 1 & 2 tool - staging](https://hou-stage.cfht.hawaii.edu/)
 
-## Murriyang (Parkes radio telescope)
+## ATNF (Australia Telescope National Facility)
 
-Murriyang is operated by CSIRO's Australia Telescope National Facility (ATNF).
-The observatory cannot be called from outside, so requests are queued on a
-relay that both sides can reach. The observatory polls the relay and turns each
-request into a Scheduling Block, so `submit_observation` returns a request id at once
-and you poll for progress. Only tracking a single sidereal (ICRS) target is supported, with the UWL
-receiver (`UwlTrack`) or the CryoPAF receiver (`CryopafTrack`). Each class offers
-only the settings that apply to its receiver.
+CSIRO's ATNF runs Murriyang (the Parkes radio telescope) and ASKAP (the
+Australian Square Kilometre Array Pathfinder). Requests are queued on a relay
+that the observatory polls, so `submit_observation` returns a request id at
+once and you poll `get_observation_status` for progress.
 
-### Configuration values
+### Configuration Values
 
 See [configuration](#configuration) for instructions on setting these values.
 
 ```python
 murriyang_api_root: str = ""
 murriyang_token: str = ""
-```
-
-`murriyang_api_root` is the relay's URL for Murriyang, ending in `/murriyang`.
-`murriyang_token` is the token ATNF issues to your client application, such as
-an observing portal. The relay checks it on every call.
-
-Each observation also needs its own observation token, which ATNF issues with
-the scheduled time range and your observer account. Pass it to
-`submit_observation`; it is checked at the observatory, so a request it does not
-cover fails there.
-
-### Usage
-
-`program` (your ATNF observing program), `target` and `duration` (seconds) are
-required. Every other field overrides the observatory's defaults for that receiver, so leave it unset unless you need it.
-
-```python
-from aeonlib.atnf.murriyang.facility import MurriyangFacility
-from aeonlib.atnf.murriyang.models import CryopafTrack
-from aeonlib.models import SiderealTarget
-
-track = CryopafTrack(
-    program="P747",
-    target=SiderealTarget(name="S9", type="ICRS", ra="17h52m05.5s", dec="-34d25m41.8s"),
-    duration=300,
-)
-facility = MurriyangFacility()
-facility.validate_observation(track)  # local check only, no network call
-request_id = facility.submit_observation(track, observation_token)  # returns at once
-status = facility.get_observation_status(request_id)  # status.state, status.sb_id
-facility.cancel_observation(request_id)  # works until the observatory picks it up
-```
-
-For a dry run, `submit_observation(track, observation_token, dry_run=True)`
-makes the observatory build the parset without submitting it; read it from
-`status.parset` once `status.terminal` is true. Pass a timezone-aware `expires=` to stop a request
-being acted on if it waits too long, which matters for a target of opportunity.
-To retry a submission that failed part way, pass the same `request_id=` again;
-the request is not queued twice.
-
-```python
-status = facility.get_observation_status(request_id)
-while not status.terminal:  # a real client would sleep between polls
-    status = facility.get_observation_status(request_id)
-```
-
-A request is scheduled as soon as the observatory picks it up, or for a
-timezone-aware `start=`. To prepare an observation first, submit it with
-`draft=True`. The observatory creates the Scheduling Block and leaves it in
-`DRAFT`, where ATNF's scheduler may also take it over. Until it leaves `DRAFT`
-you can submit again with the same `request_id=` to change it, with
-`draft=False` to schedule it, or call `cancel_observation` to delete it. The
-mode cannot change; delete the draft and submit a new one instead. A draft is
-not terminal, so do not wait for `status.terminal` on one. A draft still in
-`DRAFT` after `expires` is deleted.
-
-```python
-request_id = facility.submit_observation(track, observation_token, draft=True)
-# status.state == "DRAFT" once the observatory has created it
-track.duration = 600
-facility.submit_observation(track, observation_token, request_id=request_id, draft=True)
-facility.submit_observation(track, observation_token, request_id=request_id)  # schedule
-```
-
-### Generated models
-
-`src/aeonlib/atnf/_generated.py` (shared by Murriyang and ASKAP) is generated from
-ATNF's Scheduling Block parameter definitions, so do not edit it.
-`just update-atnf` regenerates it and needs the ATNF-provided
-`atnf-aeonlib-bridge` package.
-
-## ASKAP
-
-Like Murriyang, requests are queued on a relay for the observatory to pick up
-(see above for `get_observation_status`, `cancel_observation`, `dry_run`,
-`draft`, `start` and `expires`). `AskapStandard` observes one sidereal (ICRS)
-target, for example a target of opportunity.
-
-### Configuration values
-
-See [configuration](#configuration) for instructions on setting these values.
-
-```python
 askap_api_root: str = ""
 askap_token: str = ""
 ```
 
-`askap_api_root` is the relay's URL for ASKAP, ending in `/askap`.
-`askap_token` is your client application's token for ASKAP, and each observation
-needs an observation token, as for Murriyang.
+The API roots are the relay's URL for each telescope, ending in `/murriyang` or
+`/askap`. The tokens are the ones ATNF issues to your client application, such
+as an observing portal. Each observation also needs its own observation token,
+issued by ATNF and passed to `submit_observation`.
 
-### Usage
+### Helpful links
 
-`program`, `target` and `duration` (seconds) are required. Every other field
-overrides the observatory's default, so leave it unset unless you need it.
-
-```python
-from aeonlib.atnf.askap.facility import AskapFacility
-from aeonlib.atnf.askap.models import AskapStandard
-from aeonlib.models import SiderealTarget
-
-request = AskapStandard(
-    program="AS999",
-    target=SiderealTarget(name="GRB261010A", type="ICRS", ra=248.749083, dec=26.580194),
-    duration=21600,
-)
-facility = AskapFacility()
-request_id = facility.submit_observation(
-    request, observation_token, dry_run=True
-)  # nothing is submitted
-```
+* [ATNF example notebook](examples/atnf.ipynb)
