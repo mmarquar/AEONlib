@@ -24,7 +24,9 @@ class TargetRequest(BaseModel):
         Fields left unset are omitted, so the observatory's defaults apply.
         """
         params = self.model_dump(
-            exclude={"program", "target", "receiver"}, exclude_none=True
+            exclude={"program", "target", "receiver"},
+            exclude_none=True,
+            by_alias=True,
         )
         params["field_name"] = self.target.name
         params["field_direction"] = field_direction_from_aeon(self.target)

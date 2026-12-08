@@ -16,11 +16,14 @@ def target():
     return SiderealTarget(name="GRB261010A", type="ICRS", ra=248.749083, dec=26.580194)
 
 
-def test_minimal_request_sets_only_the_caller_fields(target):
+def test_minimal_request_gets_the_latest_released_weights(target):
     request = AskapStandard(program="AS999", target=target, duration=21600)
 
     assert request.to_sb_params() == {
         "duration": 21600.0,
+        "sky_frequency": 920.5,
+        "filter_band": "FILTER_1200",
+        "footprint": {"name": "closepack36", "pitch": 0.9, "rotation": 45.0},
         "field_name": "GRB261010A",
         "field_direction": [248.749083, 26.580194, "J2000"],
     }
